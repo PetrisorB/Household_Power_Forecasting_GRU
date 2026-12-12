@@ -1,0 +1,27 @@
+# Python & virtual environments
+__pycache__/
+*.py[cod]
+*$py.class
+.venv/
+venv/
+env/
+
+# Jupyter & Colab checkpoints
+.ipynb_checkpoints/
+
+# Raw data & large generated artifacts
+data/
+artifacts/
+*.zip
+*.txt
+*.npz
+*.parquet
+*.joblib
+*.keras
+*.h5
+
+# OS & IDE files
+.DS_Store
+Thumbs.db
+.vscode/
+.idea/
