@@ -1,4 +1,4 @@
-import os
+from pathlib import Path
 import urllib.request
 import zipfile
 import pandas as pd
@@ -8,7 +8,7 @@ UCI_URL = (
     "individual+household+electric+power+consumption.zip"
 )
 
-COLS = [
+BASE_FEATURES = [
     "Global_active_power",
     "Global_reactive_power",
     "Voltage",
@@ -19,53 +19,74 @@ COLS = [
 ]
 
 
-def fetch_dataset(data_dir="data"):
-    os.makedirs(data_dir, exist_ok=True)
-    zip_path = os.path.join(data_dir, "household_power_consumption.zip")
-    txt_path = os.path.join(data_dir, "household_power_consumption.txt")
+def download_uci_dataset(data_dir: str = "data") -> Path:
+    """Download and extract the official UCI household power dataset if missing."""
+    data_path = Path(data_dir)
+    data_path.mkdir(parents=True, exist_ok=True)
 
-    # download and unzip only if the txt file isn't already there
-    if not os.path.exists(txt_path):
-        if not os.path.exists(zip_path):
-            print("Downloading UCI dataset...")
+    zip_path = data_path / "household_power_consumption.zip"
+    txt_path = data_path / "household_power_consumption.txt"
+
+    if not txt_path.exists():
+        if not zip_path.exists():
+            print(f"Downloading UCI archive to {zip_path}...")
             urllib.request.urlretrieve(UCI_URL, zip_path)
-        with zipfile.ZipFile(zip_path, "r") as z:
-            z.extractall(data_dir)
+        with zipfile.ZipFile(zip_path, "r") as zf:
+            zf.extractall(data_path)
 
     return txt_path
 
 
-def get_hourly_data(data_dir="data"):
-    txt_path = fetch_dataset(data_dir)
+def load_hourly_raw(data_dir: str = "data") -> pd.DataFrame:
+    """Load raw minute-level CSV, parse timestamps, and resample to hourly means."""
+    txt_path = download_uci_dataset(data_dir)
 
-    # raw UCI file uses ';' as separator and '?' for missing sensor readings
-    raw_df = pd.read_csv(
+    df_raw = pd.read_csv(
         txt_path,
         sep=";",
-        na_values="?",
+        na_values=["?", "nan", "NaN", ""],
         low_memory=False,
     )
 
-    # merge Date and Time columns into a proper datetime index
-    timestamps = pd.to_datetime(
-        raw_df["Date"] + " " + raw_df["Time"],
+    df_raw["datetime"] = pd.to_datetime(
+        df_raw["Date"].astype(str) + " " + df_raw["Time"].astype(str),
         format="%d/%m/%Y %H:%M:%S",
     )
-    df = raw_df.drop(columns=["Date", "Time"])
-    df.index = timestamps
-    df = df.sort_index()
+    df = df_raw.drop(columns=["Date", "Time"]).set_index("datetime").sort_index()
 
-    # ensure all power/voltage columns are numeric
-    for c in COLS:
-        df[c] = pd.to_numeric(df[c], errors="coerce")
+    for col in BASE_FEATURES:
+        df[col] = pd.to_numeric(df[col], errors="coerce")
 
-    # downsample from 1-minute intervals to 1-hour averages
-    hourly_df = df[COLS].resample("h").mean()
-    return hourly_df
+    return df[BASE_FEATURES].resample("h").mean()
+
+
+def impute_missing_hours_causal(df_hourly: pd.DataFrame) -> pd.DataFrame:
+    """
+    Fill completely missing hours without future leakage:
+    1. Iterative weekly seasonal lag (168h, up to 4 weeks back)
+    2. Daily seasonal lag fallback (24h)
+    3. Forward fill for any leading edge gaps
+    """
+    df_clean = df_hourly.copy()
+    for _ in range(4):
+        df_clean = df_clean.fillna(df_clean.shift(168))
+    df_clean = df_clean.fillna(df_clean.shift(24)).ffill()
+
+    remaining_nans = int(df_clean.isna().sum().sum())
+    if remaining_nans != 0:
+        raise ValueError(f"Causal imputation left {remaining_nans} NaN values.")
+
+    return df_clean
+
+
+def load_clean_hourly_data(data_dir: str = "data") -> pd.DataFrame:
+    """End-to-end loader returning a gap-free hourly DataFrame."""
+    df_hourly = load_hourly_raw(data_dir)
+    return impute_missing_hours_causal(df_hourly)
 
 
 if __name__ == "__main__":
-    df_h = get_hourly_data()
-    n_missing = df_h["Global_active_power"].isna().sum()
-    print("Hourly shape:", df_h.shape)
-    print("Missing hours:", n_missing)
+    df_clean = load_clean_hourly_data()
+    print(f"Clean hourly dataset: {df_clean.shape}")
+    print(f"Range: {df_clean.index.min()} -> {df_clean.index.max()}")
+    print(f"Remaining NaNs: {int(df_clean.isna().sum().sum())}")
