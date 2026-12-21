@@ -21,19 +21,33 @@ def build_lstm_baseline(input_shape, horizon=24, units=64, dropout=0.2, lr=1e-3)
     return model
 
 
-if __name__ == "__main__":
-    from src.data_loader import load_clean_hourly_data
-    from src.features import add_features, prepare_splits
-    from src.metrics import inverse_target, evaluate_predictions
+def build_gru_1layer(input_shape, horizon=24, units=64, dropout=0.2, lr=1e-3, name="gru_1l"):
+    inp = layers.Input(shape=input_shape)
+    x = layers.GRU(units, return_sequences=False)(inp)
+    x = layers.Dropout(dropout)(x)
+    out = layers.Dense(horizon)(x)
 
-    df = add_features(load_clean_hourly_data())
-    data = prepare_splits(df)
-
-    naive_scaled = predict_seasonal_naive(data["X_test_base"])
-    naive_kw = inverse_target(naive_scaled, data["target_scaler"])
-    scores = evaluate_predictions(data["y_test_kw"], naive_kw, data["mase_scale"])
-
-    print(
-        f"Seasonal Naive (24h) -> RMSE: {scores['rmse']:.4f} kW | "
-        f"MAE: {scores['mae']:.4f} kW | MASE: {scores['mase']:.4f}"
+    model = models.Model(inputs=inp, outputs=out, name=name)
+    model.compile(
+        optimizer=optimizers.Adam(learning_rate=lr),
+        loss="mse",
+        metrics=["mae"],
     )
+    return model
+
+
+def build_gru_stacked(input_shape, horizon=24, u1=64, u2=32, dropout=0.2, lr=1e-3, name="gru_2l_stacked"):
+    inp = layers.Input(shape=input_shape)
+    x = layers.GRU(u1, return_sequences=True)(inp)
+    x = layers.Dropout(dropout)(x)
+    x = layers.GRU(u2, return_sequences=False)(x)
+    x = layers.Dropout(dropout)(x)
+    out = layers.Dense(horizon)(x)
+
+    model = models.Model(inputs=inp, outputs=out, name=name)
+    model.compile(
+        optimizer=optimizers.Adam(learning_rate=lr),
+        loss="mse",
+        metrics=["mae"],
+    )
+    return model
