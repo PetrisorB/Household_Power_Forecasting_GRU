@@ -1,0 +1,6 @@
+Model,Features,Params,Epochs,Train_Time_s,RMSE_kW,MAE_kW,MASE_m24,RMSE_Gain_vs_Naive_%
+M1: Seasonal Naive (24h),1 (Target lag 24h),0,0,0.0,0.7448,0.4977,0.7521,0.0
+"M2: LSTM Multi-Step (1L, 64)",7 (Base),19992,19,40.07,0.5971,0.4435,0.6701,19.83
+"M3: GRU Simple (1L, 64)",7 (Base),15576,22,43.34,0.5928,0.4467,0.675,20.41
+"M4: GRU (1L, 64) + Rolling",15 (Base + Rolling + Cyclical),17112,37,70.76,0.5828,0.4255,0.643,21.75
+"M5: GRU Stacked (2L, 64->32) + Rolling",15 (Base + Rolling + Cyclical),25752,20,53.79,0.5821,0.4356,0.6582,21.84
