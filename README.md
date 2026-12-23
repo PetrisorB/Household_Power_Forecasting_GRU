@@ -25,20 +25,35 @@ Short-term forecasting of residential electricity demand (`Global_active_power`,
 
 ```text
 Household_Power_Forecasting_GRU/
-├── src/
-│   ├── data_loader.py          # Automated UCI download, hourly resampling & causal 168h imputation
-│   ├── features.py             # Causal 6h/24h rolling stats, sin/cos encodings & leakage-free splits
-│   ├── metrics.py              # Inverse scaling, RMSE, MAE & Seasonal MASE (m=24) per horizon
-│   ├── models.py               # Seasonal Naive, LSTM baseline, 1-Layer GRU & 2-Layer Stacked GRU
-│   └── train.py                # Reproducible M1–M5 ablation runner (SEED=42) & CSV export
-├── notebooks/                  # End-to-end Google Colab notebook (T4 GPU) & project deliverables
+├── documentation/
+│   ├── Household_Power_Forecasting_GRU_Presentation.pptx   	# 15-minute oral presentation slides
+│   ├── Household_Power_Forecasting_GRU_Techincal_Report.pdf  	# Final technical report (PDF)
+│   └── raport.docx                                         	# Technical report source (DOCX)
+├── figures/
+│   ├── fig1_eda_seasonality.png                            	# Chronological splits & diurnal profile
+│   ├── fig2_training_curves.png                            	# Train vs. Val MSE & EarlyStopping
+│   ├── fig3_ablation_comparison.png                        	# M1–M5 RMSE/MAE & Pareto frontier
+│   ├── fig4_horizon_error_evolution.png                    	# Lead-time RMSE & MASE (t+1h..t+24h)
+│   ├── fig5_forecast_examples_24h.png                      	# Qualitative 24h forecast examples
+│   └── fig6_error_analysis_by_hour.png                     	# Hourly MAE & residual distribution
+├── notebooks/
+│   └── Household_Power_Forecasting_GRU.ipynb               	# End-to-end Google Colab notebook (T4 GPU)
 ├── results/
-│   ├── test_results_summary.csv                # Consolidated M1–M5 test benchmark table
-│   └── horizon_rmse_checkpoints.csv            # Lead-time RMSE checkpoints (t+1h .. t+24h)
+│   ├── test_results_summary.csv                            	# Consolidated M1–M5 test benchmark table
+│   └── horizon_rmse_checkpoints.csv                        	# Lead-time RMSE checkpoints (t+1h..t+24h)
+├── src/
+│   ├── __init__.py
+│   ├── data_loader.py                                      	# Automated UCI download, hourly resample & causal 168h fill
+│   ├── features.py                                         	# Causal 6h/24h rolling stats, sin/cos encodings & splits
+│   ├── metrics.py                                          	# Inverse scaling, RMSE, MAE & Seasonal MASE (m=24)
+│   ├── models.py                                           	# Seasonal Naive, LSTM baseline, 1L GRU & 2L Stacked GRU
+│   └── train.py                                            	# Reproducible M1–M5 ablation runner (SEED=42) & CSV export
 ├── .gitignore
-└── README.md
+├── README.md
+└── requirements.txt
 ```
 
+*(Note: Raw UCI files in `data/` and trained `.keras` checkpoints in `artifacts/` are excluded via `.gitignore` and regenerated automatically when running the pipeline.)*
 
 ## Experimental Results (5,090 Unseen 24h Test Windows)
 
@@ -68,13 +83,15 @@ Household_Power_Forecasting_GRU/
 - **Feature engineering drives the largest gain (`M3` $\rightarrow$ `M4`):** Adding causal 6h/24h rolling statistics and cyclical encodings adds only 1,536 parameters yet reduces MAE by **4.75%** (`0.4467` $\rightarrow$ `0.4255 kW`) and achieves the best **Seasonal MASE (`0.6430`)**.
 - **Pareto optimality (`M4` vs. `M5`):** Stacking a second GRU layer increases parameter count by **50.5%** (to 25,752) for a negligible `0.0007 kW` RMSE shift while degrading MAE (`0.4356 kW`) and MASE (`0.6582`) due to earlier validation-loss saturation (EarlyStopping at epoch 20 vs. 37).
 
+![Ablation Comparison](figures/fig3_ablation_comparison.png)
+
 ## How to Reproduce
 
 ### Option 1: Google Colab (Recommended — T4 GPU, ~3.5 min total training)
 
-1. Open the notebook in `notebooks/` using [Google Colab](https://colab.research.google.com/).
+1. Open `notebooks/Household_Power_Forecasting_GRU.ipynb` in [Google Colab](https://colab.research.google.com/).
 2. Select **Runtime $\rightarrow$ Change runtime type $\rightarrow$ T4 GPU**.
-3. Run **Runtime $\rightarrow$ Run all** to automatically download the UCI dataset, train M1–M5 with `SEED = 42`, export CSV tables, and regenerate all evaluation plots.
+3. Run **Runtime $\rightarrow$ Run all** to automatically download the UCI dataset, train M1–M5 with `SEED = 42`, export CSV tables, and regenerate all six 300 DPI evaluation plots.
 
 ### Option 2: Local Execution (Python 3.10+)
 
@@ -88,15 +105,14 @@ python -m venv .venv
 # Linux / macOS:
 # source .venv/bin/activate
 
-pip install numpy pandas scikit-learn tensorflow joblib matplotlib
+pip install -r requirements.txt
 ```
 
-Run individual pipeline checks from the repository root:
+Run individual pipeline verification steps from the repository root:
 
 ```bash
 python -m src.data_loader   # Download UCI archive, resample hourly & verify 0 NaNs
 python -m src.features      # Build 72h->24h windows & verify MASE scale (0.661769 kW)
-python -m src.models        # Verify Seasonal Naive baseline (RMSE 0.7448 kW)
 ```
 
 Run the full M1–M5 ablation training suite and regenerate `results/*.csv`:
